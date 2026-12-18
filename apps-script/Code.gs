@@ -39,8 +39,14 @@ function doPost(e) {
     var result = upsert(data);
 
     if (MAIL_ON_COMPLETE && result.justCompleted) {
-      notify(result.row);
-      markNotified(result.sheet, result.rowIndex);
+      // The lead is already saved. A mail failure (quota, permissions) must not
+      // tell the visitor it was lost; the blank "Notified" cell flags it instead.
+      try {
+        notify(result.row);
+        markNotified(result.sheet, result.rowIndex);
+      } catch (mailErr) {
+        console.error('Lead saved but email failed:', mailErr);
+      }
     }
     return reply({ ok: true, lead_id: result.row.lead_id, status: result.row.status });
   } catch (err) {
@@ -104,7 +110,7 @@ function upsert(data) {
       row.device        || existing[14],
       existing[15] || ''                        // notified
     ];
-    sheet.getRange(found, 1, 1, HEADERS.length).setValues([merged]);
+    sheet.getRange(found, 1, 1, HEADERS.length).setValues([merged.map(cell)]);
     return { sheet: sheet, rowIndex: found, row: toObj(merged), justCompleted: justCompleted };
   }
 
@@ -113,7 +119,7 @@ function upsert(data) {
     row.configuration, row.consent, row.project, row.lead_id, row.page,
     row.referrer, row.device, ''
   ];
-  sheet.appendRow(fresh);
+  sheet.appendRow(fresh.map(cell));
   return {
     sheet: sheet,
     rowIndex: sheet.getLastRow(),
@@ -223,6 +229,12 @@ function parseBody(e) {
 
 function clean(v) {
   return v === undefined || v === null ? '' : String(v).trim().slice(0, 500);
+}
+
+// Sheets reads text starting with = + - @ as a formula, which turns a phone like
+// "+91 98765 43210" into an error. A leading apostrophe keeps it as plain text.
+function cell(v) {
+  return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
 }
 
 function fmt(d) {

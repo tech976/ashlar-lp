@@ -348,10 +348,17 @@
     return ok;
   }
 
+  /* Apps Script answers HTTP 200 even when it fails; the real outcome is the
+     "ok" flag in the JSON body. Only ok:true means the lead was recorded. */
   function post(data) {
     return send(data).then(function (r) {
-      if (r && r.ok === false) throw new Error('HTTP ' + r.status);
-      return r;
+      if (!r) return;                                 // no endpoint configured
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json().then(function (body) {
+        if (!body || body.ok !== true) {
+          throw new Error((body && body.error) || 'lead not recorded');
+        }
+      });
     });
   }
 
@@ -406,7 +413,8 @@
         location.href = CONFIG.THANK_YOU_URL +
           '?intent=' + encodeURIComponent(data.intent || '') +
           '&name='   + encodeURIComponent((data.name || '').split(' ')[0]);
-      }).catch(function () {
+      }).catch(function (err) {
+        console.error('[Ashlar Tattva] lead not sent:', err);
         restore();
         if (status) { status.textContent = 'Something went wrong. Please call 911 911 7582.'; status.className = 'status fail'; }
       });
