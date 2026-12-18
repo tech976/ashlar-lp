@@ -305,7 +305,7 @@
   function snapshot(form) {
     var d = {};
     new FormData(form).forEach(function (v, k) { d[k] = v; });
-    delete d.company;                                 // honeypot never leaves
+    delete d.hp_check;                                // honeypot never leaves
     d.lead_id  = leadId();
     d.project  = d.project || 'Ashlar Tattva';
     d.page     = location.href;
@@ -372,7 +372,12 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (status) { status.textContent = ''; status.className = 'status'; }
-      if (form.company && form.company.value) return;   // honeypot
+      // Honeypot. Browser autofill can trip it for a real person, so never stop
+      // silently: say the enquiry was not sent and give them the phone number.
+      if (form.hp_check && form.hp_check.value) {
+        if (status) { status.textContent = 'We could not send your enquiry. Please call 911 911 7582.'; status.className = 'status fail'; }
+        return;
+      }
 
       if (!check(form)) {
         if (status) { status.textContent = 'Please correct the highlighted fields.'; status.className = 'status fail'; }
